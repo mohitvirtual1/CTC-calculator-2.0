@@ -2,7 +2,6 @@ import streamlit as st
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 import io
-import base64
 
 st.set_page_config(
     page_title="CTC Structure Generator",
@@ -38,28 +37,13 @@ st.markdown("""
         color: #2d7a3a;
         margin: 4px 0;
     }
-    .dl-btn {
-        display: block;
-        padding: 10px 24px;
-        background: #1a5fa8;
-        color: white !important;
-        border-radius: 8px;
-        text-decoration: none !important;
-        font-weight: 600;
-        font-size: 1rem;
-        margin-top: 12px;
-        text-align: center;
-        width: 100%;
-        box-sizing: border-box;
-    }
-    .dl-btn:hover { background: #154d8a; }
 </style>
 """, unsafe_allow_html=True)
 
 st.title("💼 CTC Structure Generator")
 st.caption("Enter net take-home salary to auto-calculate the full CTC structure")
 
-# ── Inputs ───────────────────────────────────────────────────────────────────
+# ── Inputs ────────────────────────────────────────────────────────────────────
 col1, col2 = st.columns(2)
 with col1:
     emp_name = st.text_input("Employee Name", placeholder="e.g. Rahul Sharma")
@@ -79,24 +63,19 @@ net_input = st.number_input(
 calc_btn = st.button("🔢 Calculate CTC Structure", type="primary", use_container_width=True)
 
 
-# ── Calculation logic ─────────────────────────────────────────────────────────
+# ── Calculation ───────────────────────────────────────────────────────────────
 def calc_ctc(net_monthly):
-    pf_emp = 1800  # 12% of ₹15,000 fixed
+    pf_emp = 1800
+    gross  = net_monthly + pf_emp
 
-    gross = net_monthly + pf_emp
-
-    # ESIC applicable only when gross < ₹21,000
     esic_eligible = gross < 21000
     esic_emp_amt  = round(gross * 0.0325) if esic_eligible else 0
     esic_emp_amt2 = round(gross * 0.0075) if esic_eligible else 0
 
-    # Derive CTC algebraically:
-    # Basic=50%CTC, HRA=50%Basic, StatBonus=15%Basic, Gratuity=4.81%Basic
-    # CTC*(1 - 0.02405) = Gross + 2300 + esic_emp_amt
     ctc        = (gross + 2300 + esic_emp_amt) / (1 - 0.02405)
     basic      = round(ctc * 0.50)
     hra        = round(basic * 0.50)
-    stat_bonus = round(basic * 0.15)          # always, no gross limit
+    stat_bonus = round(basic * 0.15)
     conveyance = gross - basic - hra - stat_bonus
     gratuity   = round(basic * 0.0481)
     health_ins = 500
@@ -110,11 +89,9 @@ def calc_ctc(net_monthly):
 
     return dict(
         basic=basic, hra=hra, stat_bonus=stat_bonus, conveyance=conveyance,
-        total_gross=total_gross,
-        pf_ec=pf_ec, esic_emp_amt=esic_emp_amt,
-        gratuity=gratuity, health_ins=health_ins,
-        total_ec=total_ec, total_ctc=total_ctc,
-        pf_emp=pf_emp, esic_emp_amt2=esic_emp_amt2,
+        total_gross=total_gross, pf_ec=pf_ec, esic_emp_amt=esic_emp_amt,
+        gratuity=gratuity, health_ins=health_ins, total_ec=total_ec,
+        total_ctc=total_ctc, pf_emp=pf_emp, esic_emp_amt2=esic_emp_amt2,
         total_ded=total_ded, net_take_home=net_take_home,
         esic_eligible=esic_eligible, gross=gross
     )
@@ -136,7 +113,7 @@ def table_row(cw, label, typ, monthly, yearly, bold=False):
 # ── PDF builder ───────────────────────────────────────────────────────────────
 def build_pdf(d, name, desig):
     buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=A4)
+    c   = canvas.Canvas(buf, pagesize=A4)
     W, H = A4
     M = 40
     y = H - 50
@@ -147,16 +124,13 @@ def build_pdf(d, name, desig):
     CX = [M, 270, 390, 490]
     CW = [230, 110, 100, 95]
 
-    # Title
     c.setFont("Helvetica-Bold", 14)
     c.drawCentredString(W / 2, y, "CTC Salary Annexure - 1")
     y -= 18
     c.setFont("Helvetica", 11)
-    title_line = (name or "Employee") + (f"  |  {desig}" if desig else "")
-    c.drawCentredString(W / 2, y, title_line)
+    c.drawCentredString(W / 2, y, (name or "Employee") + (f"  |  {desig}" if desig else ""))
     y -= 24
 
-    # Column header
     c.setFillColorRGB(0.90, 0.94, 0.98)
     c.rect(M, y - 4, W - M * 2, 18, fill=1, stroke=0)
     c.setFillColorRGB(0.09, 0.37, 0.65)
@@ -188,10 +162,8 @@ def build_pdf(d, name, desig):
             c.setFillColorRGB(0.05, 0.27, 0.49)
             c.setFont("Helvetica-Bold", 9.5)
             c.drawString(CX[0] + 4, y + 9, label)
-            if mo is not None:
-                c.drawRightString(CX[2] + CW[2], y + 9, fp(mo))
-            if yr is not None:
-                c.drawRightString(CX[3] + CW[3], y + 9, fp(yr))
+            if mo is not None: c.drawRightString(CX[2] + CW[2], y + 9, fp(mo))
+            if yr is not None: c.drawRightString(CX[3] + CW[3], y + 9, fp(yr))
             c.setFillColorRGB(0, 0, 0)
             y -= 22
             return
@@ -219,8 +191,7 @@ def build_pdf(d, name, desig):
         c.drawString(CX[0] + 4, y + 7, label)
         c.setFont("Helvetica", 8)
         c.setFillColorRGB(0.35, 0.35, 0.35)
-        if typ:
-            c.drawString(CX[1] + 4, y + 7, typ)
+        if typ: c.drawString(CX[1] + 4, y + 7, typ)
         c.setFillColorRGB(0, 0, 0)
         c.setFont("Helvetica-Bold" if kind == "total" else "Helvetica", 9)
         c.drawRightString(CX[2] + CW[2], y + 7, fp(mo))
@@ -229,35 +200,34 @@ def build_pdf(d, name, desig):
         c.line(M, y - 4, W - M, y - 4)
         y -= rh
 
-    pr("Basic Salary",                     "Fully Taxable",               d["basic"],      d["basic"] * 12)
-    pr("House Rent Allowance",             "Fully Taxable",               d["hra"],        d["hra"] * 12)
-    pr("Statutory Bonus",                  "Fully Taxable",               d["stat_bonus"], d["stat_bonus"] * 12)
-    pr("Conveyance / Transport Allowance", "Fully Taxable",               d["conveyance"], d["conveyance"] * 12)
-    pr("Total Gross Salary (A)",           "",                            d["total_gross"],d["total_gross"] * 12, "total")
+    pr("Basic Salary",                     "Fully Taxable",                       d["basic"],      d["basic"] * 12)
+    pr("House Rent Allowance",             "Fully Taxable",                       d["hra"],        d["hra"] * 12)
+    pr("Statutory Bonus",                  "Fully Taxable",                       d["stat_bonus"], d["stat_bonus"] * 12)
+    pr("Conveyance / Transport Allowance", "Fully Taxable",                       d["conveyance"], d["conveyance"] * 12)
+    pr("Total Gross Salary (A)",           "",                                    d["total_gross"],d["total_gross"] * 12, "total")
     pr("Employer Contributions & Perquisites", "", None, None, "section")
-    pr("PF employer contribution",         "Employer rate 12% of 15000",  d["pf_ec"],      d["pf_ec"] * 12)
+    pr("PF employer contribution",         "Employer rate 12% of 15000",          d["pf_ec"],      d["pf_ec"] * 12)
     pr("ESIC employer contribution",
        "Employer rate 3.25%" if d["esic_eligible"] else "Not Eligible",
        d["esic_emp_amt"] if d["esic_eligible"] else None,
        d["esic_emp_amt"] * 12 if d["esic_eligible"] else None)
-    pr("Gratuity employer contribution",   "Gratuity rate 4.81%",         d["gratuity"],   d["gratuity"] * 12)
-    pr("Employee Health Insurance",        "Fully Taxable",               d["health_ins"], d["health_ins"] * 12)
-    pr("Total Employer Contributions & Perquisites (B)", "", d["total_ec"], d["total_ec"] * 12, "total")
-    pr("Total CTC (Fixed) (A+B) (C)",     "",                            d["total_ctc"],  d["total_ctc"] * 12, "grand")
+    pr("Gratuity employer contribution",   "Gratuity rate 4.81%",                 d["gratuity"],   d["gratuity"] * 12)
+    pr("Employee Health Insurance",        "Fully Taxable",                       d["health_ins"], d["health_ins"] * 12)
+    pr("Total Employer Contributions & Perquisites (B)", "",                      d["total_ec"],   d["total_ec"] * 12, "total")
+    pr("Total CTC (Fixed) (A+B) (C)",     "",                                    d["total_ctc"],  d["total_ctc"] * 12, "grand")
     pr("PLI / Bonus / Variable Pay",       "", None, None, "section")
     pr("Performance Pay",                  "Subject to Performance Review & paid annually", None, None)
-    pr("Total CTC (Including Variable) (D)", "",                         d["total_ctc"],  d["total_ctc"] * 12, "grand")
+    pr("Total CTC (Including Variable) (D)", "",                                  d["total_ctc"],  d["total_ctc"] * 12, "grand")
     pr("Employee Contributions",           "", None, None, "section")
-    pr("PF employee contribution",         "Employee rate 12% of 15000",  d["pf_emp"],     d["pf_emp"] * 12)
+    pr("PF employee contribution",         "Employee rate 12% of 15000",          d["pf_emp"],     d["pf_emp"] * 12)
     pr("ESIC employee contribution",
        "Employee rate 0.75%" if d["esic_eligible"] else "Not Eligible",
        d["esic_emp_amt2"] if d["esic_eligible"] else None,
        d["esic_emp_amt2"] * 12 if d["esic_eligible"] else None)
-    pr("Professional Tax",                 "NA",                          None,            None)
-    pr("Total Employee Contributions (E)", "",                            d["total_ded"],  d["total_ded"] * 12, "total")
-    pr("Net Take Home (Before TDS) (A-E)","",                            d["net_take_home"], d["net_take_home"] * 12, "net")
+    pr("Professional Tax",                 "NA",                                  None,            None)
+    pr("Total Employee Contributions (E)", "",                                    d["total_ded"],  d["total_ded"] * 12, "total")
+    pr("Net Take Home (Before TDS) (A-E)","",                                    d["net_take_home"], d["net_take_home"] * 12, "net")
 
-    # Notes
     y -= 12
     c.setFont("Helvetica-Bold", 8)
     c.setFillColorRGB(0, 0, 0)
@@ -267,8 +237,7 @@ def build_pdf(d, name, desig):
     c.setFillColorRGB(0.24, 0.24, 0.24)
     for note in [
         "1. ESIC not eligible if monthly Gross Salary is above Rs 21,000/-",
-        "2. TDS will be calculated as per the applicable provisions of the Income Tax Act, 1961, and will be deducted from",
-        "   your monthly salary. Deduction based on tax regime chosen (Old or New) and investment declarations.",
+        "2. TDS calculated per Income Tax Act 1961 based on chosen regime (Old/New) and investment declarations.",
         "3. Health insurance amount is approximate and subject to change after submission of family documents.",
     ]:
         c.drawString(M, y, note)
@@ -276,13 +245,7 @@ def build_pdf(d, name, desig):
 
     c.save()
     buf.seek(0)
-    return buf.read()
-
-
-def pdf_download_link(pdf_bytes, filename):
-    b64 = base64.b64encode(pdf_bytes).decode()
-    href = f"data:application/pdf;base64,{b64}"
-    return f'<a href="{href}" download="{filename}" class="dl-btn">⬇️ Download PDF</a>'
+    return buf
 
 
 # ── Trigger ───────────────────────────────────────────────────────────────────
@@ -291,7 +254,7 @@ if calc_btn and net_input:
     st.session_state["name"]  = emp_name
     st.session_state["desig"] = emp_desig
 
-# ── Render results ────────────────────────────────────────────────────────────
+# ── Display ───────────────────────────────────────────────────────────────────
 if "d" in st.session_state:
     d     = st.session_state["d"]
     name  = st.session_state["name"]
@@ -309,7 +272,7 @@ if "d" in st.session_state:
     st.divider()
 
     cw = [4, 2.5, 1.8, 1.8]
-    h = st.columns(cw)
+    h  = st.columns(cw)
     h[0].markdown("**Component**")
     h[1].markdown("**Type**")
     h[2].markdown("**Monthly**")
@@ -358,7 +321,15 @@ if "d" in st.session_state:
 2. TDS deducted as per Income Tax Act, 1961 based on chosen regime (Old/New).
 3. Health insurance amount approximate — subject to change after document submission.""")
 
-    # Base64 inline download — avoids Streamlit Cloud 403 on file downloads
+    # Build PDF into BytesIO and pass directly to st.download_button
+    pdf_buf  = build_pdf(d, name, desig)
     fname    = f"CTC_{(name or 'Employee').replace(' ', '_')}.pdf"
-    pdf_data = build_pdf(d, name, desig)
-    st.markdown(pdf_download_link(pdf_data, fname), unsafe_allow_html=True)
+
+    st.download_button(
+        label="⬇️ Download PDF",
+        data=pdf_buf,
+        file_name=fname,
+        mime="application/pdf",
+        use_container_width=True,
+        type="primary"
+    )
